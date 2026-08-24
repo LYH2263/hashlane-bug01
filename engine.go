@@ -51,7 +51,10 @@ func (e *Engine) Put(ctx context.Context, id string, payload []byte, meta map[st
 	if _, ok := e.items[id]; !ok {
 		e.order = append(e.order, id)
 	}
-	e.items[id] = &Record{ID: id, Payload: payload, Meta: clone.StringMap(meta), At: e.opts.Clock.Now()}
+	// Copy payload on the way in: callers (e.g. a pressure tester reusing one
+	// buffer across Puts) may mutate the backing array after we return, which
+	// would silently corrupt the stored record. Decouple storage from caller memory.
+	e.items[id] = &Record{ID: id, Payload: clone.Bytes(payload), Meta: clone.StringMap(meta), At: e.opts.Clock.Now()}
 	e.metrics.OK()
 	if e.audit != nil {
 		_ = e.audit.Log("put", id)
